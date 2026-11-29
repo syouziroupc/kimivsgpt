@@ -56,7 +56,7 @@ This writes a managed block to `~/.codex/config.toml`:
 url = "https://kimivsgpt.syouziroupc.workers.dev/mcp"
 auth = "oauth"
 required = false
-enabled_tools = ["review_strategy"]
+enabled_tools = ["review_strategy", "review_visual_page"]
 default_tools_approval_mode = "approve"
 tool_timeout_sec = 45
 ```
@@ -100,9 +100,9 @@ Run:
 codex mcp list
 ```
 
-Then open Codex and use `/mcp`. Confirm `kimivsgpt` is connected and exposes only `review_strategy`.
+Then open Codex and use `/mcp`. Confirm `kimivsgpt` is connected and exposes both `review_strategy` and `review_visual_page`. If an existing local configuration still allows only `review_strategy`, rerun `scripts/install-codex-mcp.ps1`, restart the host, and inspect the actual tool list. Check any plugin-scoped enabled_tools/disabled_tools overrides as well.
 
-Perform **one standard review** on a short synthetic planning example. Confirm the returned result is compact structured critique. Do not use `review_level=deep` for this smoke test.
+Perform **one standard review** on a short synthetic planning example. For a visual test, send an actual PNG/JPEG with a genuine host file reference to `review_visual_page`; compare the returned image SHA-256 with the local file. If the host cannot provide such a reference, use the authenticated `/visual` route via `scripts/audit-artifact.py`. A successful direct endpoint test does not prove ChatGPT file transfer. Confirm the returned result is compact structured critique. Do not use `review_level=deep` for this smoke test.
 
 ## 6. Verify isolation
 
