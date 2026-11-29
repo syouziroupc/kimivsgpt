@@ -10,5 +10,5 @@ assert.match(auth, /storage\.transaction\(async \(txn: any\)/);
 assert.match(auth, /return replay\.token_pair/);
 assert.doesNotMatch(index, /batched_review_calls_not_allowed/);
 assert.match(index, /batch_review_calls: true/);
-assert.match(index, /const VERSION = "0\.5\.5"/);
+assert.match(index, /import \{ VERSION \} from "\.\/version"/);
 console.log("concurrency contract checks passed");

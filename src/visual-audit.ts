@@ -15,10 +15,10 @@ const pageFields = {
   renderer: z.string().min(1).max(150),
 };
 const fileSchema = z.object({
-  download_url: z.string().max(8192),
+  download_url: z.string().url().max(8192),
   file_id: z.string().min(1).max(512),
-  mime_type: z.string().optional(),
-  file_name: z.string().optional(),
+  mime_type: z.string().max(128).optional(),
+  file_name: z.string().max(512).optional(),
 }).strict();
 export const visualFileSchema = z.object({...pageFields, image: fileSchema}).strict();
 const visualBytesSchema = z.object({...pageFields, image_base64: z.string().min(4).max(Math.ceil(MAX_IMAGE_BYTES/3)*4)}).strict();
@@ -97,6 +97,11 @@ export function imageMime(bytes:Uint8Array):string {
   }
   throw new Error("unsupported_or_invalid_image");
 }
+function declaredMimeMatches(declared:string|undefined, actual:string):void {
+  if (declared===undefined) return;
+  if (declared!=="image/png"&&declared!=="image/jpeg") throw new Error("unsupported_declared_image_mime");
+  if (declared!==actual) throw new Error("declared_image_mime_mismatch");
+}
 export function trustedFileUrl(raw:string):URL {
   const u=new URL(raw);
   if(u.protocol!=="https:"||u.username||u.password||u.port||!(u.hostname==="files.oaiusercontent.com"||u.hostname.endsWith(".oaiusercontent.com")))throw new Error("untrusted_file_host");
@@ -164,7 +169,9 @@ export async function reviewVisualFile(ai:AI,input:z.infer<typeof visualFileSche
     const url=trustedFileUrl(image.download_url);
     const response=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(Math.max(1,Math.min(5000,deadline-Date.now()-1000)))});
     if(!response.ok)throw new Error("file_download_failed");
-    return await auditVisualPage(ai,page,await readLimited(response,MAX_IMAGE_BYTES),deadline);
+    const bytes=await readLimited(response,MAX_IMAGE_BYTES);
+    declaredMimeMatches(image.mime_type,imageMime(bytes));
+    return await auditVisualPage(ai,page,bytes,deadline);
   }catch(e){return failedPage(page,safeCode(e));}
 }
 export async function reviewVisualRequest(ai:AI,request:Request,deadline:number):Promise<Response>{

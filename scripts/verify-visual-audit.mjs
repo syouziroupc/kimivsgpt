@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { auditVisualPage, trustedFileUrl, imageMime, VISUAL_MODELS, parseVisualVote } from "../src/visual-audit.ts";
+import { auditVisualPage, trustedFileUrl, imageMime, VISUAL_MODELS, parseVisualVote, reviewVisualFile, visualFileSchema } from "../src/visual-audit.ts";
 const png=Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aT6sAAAAASUVORK5CYII=","base64"));
 const page={artifact_sha256:"a".repeat(64),page:1,page_count:1,requirements:"Inspect actual image",extracted_text:"",structural_findings:[],renderer:"test"};
 const vote={verdict:"proceed",observed:["white background"],issues:[]};
@@ -8,6 +8,8 @@ assert.throws(()=>imageMime(new Uint8Array(24)));
 assert.throws(()=>trustedFileUrl("https://files.oaiusercontent.com.evil.test/a"));
 assert.throws(()=>trustedFileUrl("http://files.oaiusercontent.com/a"));
 assert.equal(trustedFileUrl("https://files.oaiusercontent.com/a").hostname,"files.oaiusercontent.com");
+const fileInput={...page,image:{download_url:"https://files.oaiusercontent.com/a",file_id:"file_test",mime_type:"image/png",file_name:"page.png"}};
+assert.deepEqual(visualFileSchema.parse(fileInput).image.file_id,"file_test");
 assert.throws(()=>parseVisualVote({response:"{}"}));
 assert.deepEqual(parseVisualVote({response:"```json\n"+JSON.stringify(vote)+"\n```"}),vote);
 const calls=[];
@@ -21,4 +23,11 @@ const missing=await auditVisualPage({run:async()=>{throw Error("capacity");}},pa
 assert.equal(missing.verdict,"verify");assert.equal(missing.coverage.complete,false);
 const structural=await auditVisualPage({run:async()=>({response:JSON.stringify(vote)})},{...page,structural_findings:["overflow"]},png,Date.now()+2000);
 assert.equal(structural.verdict,"revise");
+const previousFetch=globalThis.fetch;
+globalThis.fetch=async()=>new Response(png,{status:200,headers:{"content-length":String(png.length)}});
+const fileResult=await reviewVisualFile({run:async()=>({response:JSON.stringify(vote)})},fileInput,Date.now()+2000);
+assert.equal(fileResult.image_sha256,await (async()=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",png)),b=>b.toString(16).padStart(2,"0")).join(""))());
+const mismatch=await reviewVisualFile({run:async()=>({response:JSON.stringify(vote)})},{...fileInput,image:{...fileInput.image,mime_type:"image/jpeg"}},Date.now()+2000);
+assert.equal(mismatch.verdict,"verify");assert.equal(mismatch.coverage.complete,false);
+globalThis.fetch=previousFetch;
 console.log("visual audit contract OK");

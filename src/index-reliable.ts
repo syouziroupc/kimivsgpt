@@ -3,7 +3,7 @@ import oidcHandler, { AuthState } from "./index-oidc-smoke";
 export { AuthState };
 
 import { candidateModels, PANEL, RESERVE_MODELS } from "./model-policy";
-const VERSION = "0.12.0-artifact-audit";
+import { VERSION } from "./version";
 const MODEL_CALL_TIMEOUT_MS = 23000;
 const INFERENCE_BUDGET_MS = 24500;
 const MCP_REQUEST_DEADLINE_MS = 28000;

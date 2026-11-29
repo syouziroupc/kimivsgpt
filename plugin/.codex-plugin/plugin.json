@@ -1,6 +1,6 @@
 {
   "name": "kimi-vs-gpt-auditor",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "Independent text and rendered artifact visual review, including PPTX, PDF, DOCX, XLSX, HTML, SVG and images.",
   "author": {
     "name": "syouziroupc",

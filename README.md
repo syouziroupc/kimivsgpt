@@ -4,7 +4,7 @@ A ChatGPT/Codex plugin that adds one compact second-opinion check before complex
 
 ## Current status
 
-- Plugin package version: `0.4.0`
+- Plugin package version: `0.12.1`
 - Canonical Worker: `https://kimivsgpt.syouziroupc.workers.dev`
 - MCP: `https://kimivsgpt.syouziroupc.workers.dev/mcp`
 - Canonical Cloudflare project: GitHub-linked `kimivsgpt`
@@ -102,4 +102,4 @@ Gemma 4 and Llama 4 Scout receive the actual image; Qwen is a bounded reserve fo
 
 Local producer: install LibreOffice, Python packages pymupdf Pillow playwright and Chromium (playwright install chromium); then use scripts/audit-artifact.py with a valid AUDITOR_ACCESS_TOKEN environment variable, input file, --requirements and --output. PPTX hidden slides are exported and slide count is checked against rendered PDF; PDF/DOCX/ODT/ODP render automatically. HTML/SVG captures offline desktop/mobile; external resources require producer renders. XLSX/ODS use LibreOffice SinglePageSheets (ignores print ranges and hidden status) and verify sheet count; very large sheets require an explicitly verified range render manifest. PNG/JPEG and single-frame images are supported. Other formats can supply a trusted producer manifest. The manifest contains artifact_sha256, page_count, pages with sequential page, image path, image_sha256, extracted_text and structural_findings. For non-PPTX manifests, the producer must independently verify complete coverage. Office renderer/font differences remain possible. No automatic claim of support for inaccessible ChatGPT sandbox files.
 
-Release 0.12.0 adds real multi-format render fixtures in CI and an authenticated production visual proof. The latter requires two independent models to read an image-only random code and flag a visible forbidden red rectangle. This is a basic smoke test, not a claim of perfect visual detection. The /health response advertises the visual audit capability.
+Release 0.12.1 adds a single-source version, strict file-parameter validation, real multi-format render fixtures in CI, and an authenticated production visual proof. The latter requires two independent models to read an image-only random code and flag a visible forbidden red rectangle. This is a basic smoke test, not a claim of perfect visual detection. The /health response advertises the visual audit capability.

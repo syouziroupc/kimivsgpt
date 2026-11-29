@@ -30,9 +30,9 @@ import { candidateModels, modelInput, PANEL, DEEP_MODEL, FRONTIER_MODELS, FRONTI
 import { runPanel } from "./panel-runner";
 import { aggregatePanel } from "./panel";
 import { visualFileSchema, visualResultSchema, reviewVisualFile, reviewVisualRequest } from "./visual-audit";
+import { VERSION } from "./version";
 // The input schema permits more than 5,000 chars. Retain all accepted fields, including escaped JSON.
 const MAX_PACKET_CHARS = 48000;
-const VERSION = "0.12.0-artifact-audit";
 
 const ISSUE_TYPES = [
   "anchoring",

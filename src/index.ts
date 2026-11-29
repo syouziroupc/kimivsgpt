@@ -27,8 +27,8 @@ interface Env {
 }
 
 import { candidateModels, modelInput } from "./model-policy";
+import { VERSION } from "./version";
 const MAX_PACKET_CHARS = 5000;
-const VERSION = "0.5.5";
 const DEFAULT_DAILY_STANDARD_LIMIT = 100;
 const DEFAULT_DAILY_DEEP_LIMIT = 5;
 
