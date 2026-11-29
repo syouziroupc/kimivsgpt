@@ -117,6 +117,7 @@ export default {
         application_quota: "none",
         review_rate_limit: "none",
         auth_rate_limit: "enabled",
+        oauth: { enabled: true, owner_secret_configured: Boolean(env.OWNER_AUTH_SECRET), pkce: "S256", refresh_replay_grace_seconds: 30 },
         visual_audit: { enabled:true, required_votes:2, max_image_bytes:2097152, direct_endpoint:"/visual", mcp_tool:"review_visual_page" },
         reliability: {
           per_model_timeout_ms: MODEL_CALL_TIMEOUT_MS,
