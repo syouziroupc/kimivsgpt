@@ -4,7 +4,7 @@ A ChatGPT/Codex plugin that adds one compact second-opinion check before complex
 
 ## Current status
 
-- Plugin package version: `0.12.1`
+- Plugin package version: `0.12.2`
 - Canonical Worker: `https://kimivsgpt.syouziroupc.workers.dev`
 - MCP: `https://kimivsgpt.syouziroupc.workers.dev/mcp`
 - Canonical Cloudflare project: GitHub-linked `kimivsgpt`
@@ -94,12 +94,12 @@ Production deployment is owned by `syouziroupc/CPCV/.github/workflows/deploy-kim
 `npm audit --omit=dev` reported zero production dependency vulnerabilities on 2026-09-08. CI validates dependency audit, TypeScript, Wrangler dry-run bundling, plugin JSON, and the Windows PowerShell installer syntax.
 
 
-## Actual artifact visual audit (experimental)
+## Actual artifact visual audit
 
-Existing text review is unchanged. A separate authenticated MCP tool, review_visual_page, receives one PNG/JPEG render and a source artifact SHA-256, page number/count, requirements, and optional extracted text/structural findings. The tool advertises openai/fileParams; it accepts only trusted oaiusercontent.com HTTPS file URLs, no redirects, bounded size. Host support for transferring generated files must be verified. The authenticated POST /visual endpoint accepts the same metadata with image_base64 for a local producer; it uses the existing OAuth or owner API bearer, never the owner login passphrase. No image storage or extra fixed infrastructure.
+Existing text review is unchanged. A separate authenticated MCP tool, review_visual_page, receives exactly one already-rendered PNG/JPEG page plus the source artifact SHA-256, page number/count, requirements, and optional extracted text/structural findings. Its `image` field is an OpenAI file object (`download_url`, `file_id`, optional `mime_type`/`file_name`); the source PPTX/PDF/DOCX/XLSX/HTML/SVG must not be passed as that field. It accepts only trusted oaiusercontent.com HTTPS file URLs, no redirects, bounded size. The authenticated POST /visual endpoint accepts the same metadata with image_base64 for a local producer; it uses the existing OAuth or owner API bearer, never the owner login passphrase. No image storage or extra fixed infrastructure.
 
 Gemma 4 and Llama 4 Scout receive the actual image; Qwen is a bounded reserve for failures/slow calls. Other reviewers never receive the image. Two distinct valid visual votes are required, any observed revise blocks approval, and missing votes or unreadable content fail closed. Page hash is computed on received bytes. No visual review proves perfect correctness.
 
 Local producer: install LibreOffice, Python packages pymupdf Pillow playwright and Chromium (playwright install chromium); then use scripts/audit-artifact.py with a valid AUDITOR_ACCESS_TOKEN environment variable, input file, --requirements and --output. PPTX hidden slides are exported and slide count is checked against rendered PDF; PDF/DOCX/ODT/ODP render automatically. HTML/SVG captures offline desktop/mobile; external resources require producer renders. XLSX/ODS use LibreOffice SinglePageSheets (ignores print ranges and hidden status) and verify sheet count; very large sheets require an explicitly verified range render manifest. PNG/JPEG and single-frame images are supported. Other formats can supply a trusted producer manifest. The manifest contains artifact_sha256, page_count, pages with sequential page, image path, image_sha256, extracted_text and structural_findings. For non-PPTX manifests, the producer must independently verify complete coverage. Office renderer/font differences remain possible. No automatic claim of support for inaccessible ChatGPT sandbox files.
 
-Release 0.12.1 adds a single-source version, strict file-parameter validation, real multi-format render fixtures in CI, and an authenticated production visual proof. The latter requires two independent models to read an image-only random code and flag a visible forbidden red rectangle. This is a basic smoke test, not a claim of perfect visual detection. The /health response advertises the visual audit capability.
+Release 0.12.2 clarifies the page-image input contract so source artifacts cannot be mistaken for rendered-page inputs. PPTX, DOCX, XLSX, PDF, HTML, SVG, PNG and JPEG are supported through the verified render-and-audit pipeline above; every rendered page is sent separately and incomplete coverage fails closed. The /health response advertises the visual audit capability.

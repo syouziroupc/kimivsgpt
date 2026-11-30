@@ -364,7 +364,7 @@ function createServer(env: Env) {
   );
 
   server.registerTool("review_visual_page", {
-    description: "Independently audit one actual rendered PNG/JPEG page of a PPTX, PDF, DOCX, XLSX, HTML, SVG or image. Supply the real image, never a description in its place. Repeat for every page; only complete proceed results may pass.",
+    description: "Independently audit exactly one actual rendered PNG/JPEG page. The image field must be the OpenAI file object for that rendered page, not the source PPTX, PDF, DOCX, XLSX, HTML or SVG. Render the source artifact locally with scripts/audit-artifact.py, then call this tool once per page; only complete proceed results may pass.",
     inputSchema: visualFileSchema,
     outputSchema: visualResultSchema,
     annotations: {readOnlyHint:true, openWorldHint:false, destructiveHint:false},
