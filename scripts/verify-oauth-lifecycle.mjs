@@ -102,24 +102,15 @@ try {
   now += 31_000;
   await assert.rejects(refresh(active,previous.refresh_token), /invalid_grant/);
   await assert.rejects(refresh(active,"bogus"), /invalid_grant/);
-  // Deleted legacy IDs are recoverable only after owner authentication and only at the exact stable OpenAI callback.
+  // Deleted or unknown IDs must never be rebound, even with owner authentication.
   const legacy = "mcp_" + "x".repeat(32);
   const stable = "https://chatgpt.com/connector_platform_oauth_redirect";
   const recoverParams = {...Object.fromEntries(baseParams),client_id:legacy,redirect_uri:stable};
   const recoveryLogin = (secret,overrides={}) => handleOAuthAuthorize(new Request(origin+"/oauth/authorize",{method:"POST",body:new URLSearchParams({...recoverParams,...overrides,owner_secret:secret})}),authEnv,origin);
   assert.equal(await server.getClient(legacy),null);
-  assert.equal((await recoveryLogin("test-only-owner-secret",{state:""})).status,400);
+  assert.equal((await recoveryLogin("wrong-secret")).status,400);
+  assert.equal((await recoveryLogin("test-only-owner-secret")).status,400);
   assert.equal(await server.getClient(legacy),null);
-  assert.equal((await recoveryLogin("wrong-secret")).status,200);
-  assert.equal(await server.getClient(legacy),null);
-  assert.equal((await recoveryLogin("test-only-owner-secret",{redirect_uri:stable+"/"})).status,400);
-  assert.equal(await server.getClient(legacy),null);
-  const recovered = await recoveryLogin("test-only-owner-secret");
-  assert.equal(recovered.status,302);
-  assert.deepEqual((await server.getClient(legacy)).redirect_uris,[stable]);
-  const recoveredCode = new URL(recovered.headers.get("location")).searchParams.get("code");
-  const recoveredTokens = await exchange({client_id:legacy},recoveredCode,{redirect_uri:stable});
-  assert.equal(await server.validateAccessToken(recoveredTokens.access_token,resource),true);
   assert.equal((await recoveryLogin("test-only-owner-secret",{client_id:active.client_id,redirect_uri:stable})).status,400);
   assert.deepEqual((await server.getClient(active.client_id)).redirect_uris,[redirect]);
   // New registrations continue working independently.
@@ -130,5 +121,5 @@ try {
   now += 91*day;
   assert.ok(await server.getClient(active.client_id));
   assert.ok(await server.getClient(replacement.client_id));
-  console.log("OAuth lifecycle: cached-client preservation, authenticated recovery, owner login, exact redirect, PKCE, one-use code, refresh rotation/replay, fresh registration PASS");
+  console.log("OAuth lifecycle: cached-client preservation, unknown-client rejection, owner login, exact redirect, PKCE, one-use code, refresh rotation/replay, fresh registration PASS");
 } finally { Date.now = realNow; }
