@@ -450,16 +450,8 @@ async function validateAuthorizeParams(env: Env, params: URLSearchParams, origin
   if (resource !== mcpResource(origin)) throw new Error("invalid_target");
 
   const client = await getAuthState(env).getClient(clientId);
-  if (!client) {
-    // A cached legacy DCR ID may have been deleted by the former 90-day limit.
-    // Only the exact OpenAI stable redirect and generated client-ID format may
-    // reach the owner login; registration is not restored until owner proof.
-    if (!/^mcp_[A-Za-z0-9_-]{32}$/.test(clientId) ||
-        redirectUri !== "https://chatgpt.com/connector_platform_oauth_redirect" ||
-        !state) throw new Error("invalid_client");
-  } else if (!client.redirect_uris.includes(redirectUri)) {
-    throw new Error("invalid_redirect_uri");
-  }
+  if (!client) throw new Error("invalid_client");
+  if (!client.redirect_uris.includes(redirectUri)) throw new Error("invalid_redirect_uri");
 
   return {
     client_id: clientId,
@@ -596,15 +588,9 @@ async function handleOAuthAuthorize(request: Request, env: Env, origin: string):
   if (!ok) return renderOwnerLogin(validated, "認証に失敗しました。" );
 
   const currentClient = await getAuthState(env).getClient(validated.client_id);
-  if (currentClient && !currentClient.redirect_uris.includes(validated.redirect_uri)) {
+  if (!currentClient) return invalidAuthorizationResponse(new Error("invalid_client"));
+  if (!currentClient.redirect_uris.includes(validated.redirect_uri)) {
     return invalidAuthorizationResponse(new Error("invalid_redirect_uri"));
-  }
-  if (!currentClient) {
-    try {
-      await getAuthState(env).recoverOwnerAuthenticatedClient(validated.client_id, validated.redirect_uri);
-    } catch (error) {
-      return invalidAuthorizationResponse(error);
-    }
   }
   const code = await getAuthState(env).createAuthorizationCode({
     client_id: validated.client_id,
