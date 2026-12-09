@@ -139,29 +139,6 @@ export class AuthState extends DurableObject {
     }
   }
 
-  // Called only after successful owner authentication. Never overwrite a registered callback.
-  async recoverOwnerAuthenticatedClient(clientId: string, redirectUri: string): Promise<void> {
-    if (!/^mcp_[A-Za-z0-9_-]{32}$/.test(clientId) ||
-        redirectUri !== "https://chatgpt.com/connector_platform_oauth_redirect") {
-      throw new Error("invalid_client");
-    }
-    await this.ctx.storage.transaction(async (txn: any) => {
-      const key = `client:${clientId}`;
-      const current = await txn.get(key) as RegisteredClient | undefined;
-      if (current) {
-        if (!current.redirect_uris.includes(redirectUri)) throw new Error("invalid_redirect_uri");
-        return;
-      }
-      const now = Date.now();
-      const client: RegisteredClient = {
-        client_id: clientId, client_name: "ChatGPT recovered owner connection",
-        redirect_uris: [redirectUri], token_endpoint_auth_method: "none",
-        application_type: "web", created_at: now, expires_at: now + CLIENT_TTL_MS,
-      };
-      await txn.put(key, client);
-    });
-  }
-
   async createAuthorizationCode(input: {
     client_id: string;
     redirect_uri: string;
