@@ -81,6 +81,7 @@ async function tokenKey(prefix: string, token: string): Promise<string> {
 function isAllowedRedirectUri(value: string): boolean {
   try {
     const u = new URL(value);
+    if (u.username || u.password || u.hash) return false;
     if (u.protocol === "https:") return true;
     if (u.protocol !== "http:") return false;
     return u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]" || u.hostname === "::1";
@@ -122,14 +123,43 @@ export class AuthState extends DurableObject {
     return client;
   }
 
+  // DCR public client identifiers are registration metadata, not bearer credentials.
+  // Preserve expired registrations so a cached ChatGPT client can authenticate again.
+  // Access and refresh tokens retain their original finite lifetimes.
   async getClient(clientId: string): Promise<RegisteredClient | null> {
-    const client = await this.ctx.storage.get(`client:${clientId}`) as RegisteredClient | undefined;
-    if (!client) return null;
-    if (client.expires_at <= Date.now()) {
-      await this.ctx.storage.delete(`client:${clientId}`);
-      return null;
+    return (await this.ctx.storage.get(`client:${clientId}`) as RegisteredClient | undefined) ?? null;
+  }
+
+  private async renewValidatedClient(storage: any, clientId: string, now: number): Promise<void> {
+    const key = `client:${clientId}`;
+    const client = await storage.get(key) as RegisteredClient | undefined;
+    if (!client) throw new Error("invalid_client");
+    if (client.expires_at - now < CLIENT_TTL_MS - 24 * 60 * 60 * 1000) {
+      await storage.put(key, { ...client, expires_at: now + CLIENT_TTL_MS });
     }
-    return client;
+  }
+
+  // Called only after successful owner authentication. Never overwrite a registered callback.
+  async recoverOwnerAuthenticatedClient(clientId: string, redirectUri: string): Promise<void> {
+    if (!/^mcp_[A-Za-z0-9_-]{32}$/.test(clientId) ||
+        redirectUri !== "https://chatgpt.com/connector_platform_oauth_redirect") {
+      throw new Error("invalid_client");
+    }
+    await this.ctx.storage.transaction(async (txn: any) => {
+      const key = `client:${clientId}`;
+      const current = await txn.get(key) as RegisteredClient | undefined;
+      if (current) {
+        if (!current.redirect_uris.includes(redirectUri)) throw new Error("invalid_redirect_uri");
+        return;
+      }
+      const now = Date.now();
+      const client: RegisteredClient = {
+        client_id: clientId, client_name: "ChatGPT recovered owner connection",
+        redirect_uris: [redirectUri], token_endpoint_auth_method: "none",
+        application_type: "web", created_at: now, expires_at: now + CLIENT_TTL_MS,
+      };
+      await txn.put(key, client);
+    });
   }
 
   async createAuthorizationCode(input: {
@@ -184,13 +214,6 @@ export class AuthState extends DurableObject {
     return { pair, access_key, access_record, refresh_key, refresh_record };
   }
 
-  private async issueTokens(clientId: string, scope: string, resource: string): Promise<TokenPair> {
-    const bundle = await this.buildTokenBundle(clientId, scope, resource);
-    await this.ctx.storage.put(bundle.access_key, bundle.access_record);
-    await this.ctx.storage.put(bundle.refresh_key, bundle.refresh_record);
-    return bundle.pair;
-  }
-
   async exchangeAuthorizationCode(input: {
     code: string;
     client_id: string;
@@ -198,17 +221,30 @@ export class AuthState extends DurableObject {
     code_verifier: string;
     resource: string;
   }): Promise<TokenPair> {
+    if (!/^[A-Za-z0-9._~-]{43,128}$/.test(input.code_verifier)) throw new Error("invalid_grant");
     const key = await tokenKey("code", input.code);
-    const record = await this.ctx.storage.get(key) as AuthorizationCodeRecord | undefined;
-    if (!record) throw new Error("invalid_grant");
-    await this.ctx.storage.delete(key);
-    if (record.expires_at <= Date.now()) throw new Error("invalid_grant");
-    if (record.client_id !== input.client_id || record.redirect_uri !== input.redirect_uri) throw new Error("invalid_grant");
-    if (record.resource !== input.resource) throw new Error("invalid_target");
-    if (!input.code_verifier || input.code_verifier.length < 43 || input.code_verifier.length > 128) throw new Error("invalid_grant");
     const challenge = await sha256Base64Url(input.code_verifier);
-    if (challenge !== record.code_challenge) throw new Error("invalid_grant");
-    return this.issueTokens(record.client_id, record.scope, record.resource);
+    const initial = await this.ctx.storage.get(key) as AuthorizationCodeRecord | undefined;
+    if (!initial || initial.expires_at <= Date.now() || initial.client_id !== input.client_id ||
+        initial.redirect_uri !== input.redirect_uri || initial.resource !== input.resource ||
+        initial.code_challenge !== challenge) throw new Error("invalid_grant");
+    const bundle = await this.buildTokenBundle(initial.client_id, initial.scope, initial.resource);
+    // Consume a valid authorization code and issue tokens atomically. Invalid proofs
+    // cannot consume the code or extend the client registration.
+    return this.ctx.storage.transaction(async (txn: any) => {
+      const now = Date.now();
+      const record = await txn.get(key) as AuthorizationCodeRecord | undefined;
+      if (!record || record.expires_at <= now || record.client_id !== input.client_id ||
+          record.redirect_uri !== input.redirect_uri || record.resource !== input.resource ||
+          record.code_challenge !== challenge || record.scope !== initial.scope) {
+        throw new Error("invalid_grant");
+      }
+      await this.renewValidatedClient(txn, record.client_id, now);
+      await txn.delete(key);
+      await txn.put(bundle.access_key, bundle.access_record);
+      await txn.put(bundle.refresh_key, bundle.refresh_record);
+      return bundle.pair;
+    });
   }
 
   async refreshAccessToken(input: {
@@ -258,6 +294,7 @@ export class AuthState extends DurableObject {
         expires_at: transactionNow + REFRESH_REPLAY_TTL_MS,
       };
 
+      await this.renewValidatedClient(txn, record.client_id, transactionNow);
       await txn.delete(key);
       await txn.put(bundle.access_key, bundle.access_record);
       await txn.put(bundle.refresh_key, bundle.refresh_record);
