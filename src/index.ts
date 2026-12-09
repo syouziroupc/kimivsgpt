@@ -445,12 +445,13 @@ async function validateAuthorizeParams(env: Env, params: URLSearchParams, origin
   const state = params.get("state") ?? "";
 
   if (!clientId || !redirectUri || responseType !== "code") throw new Error("invalid_request");
-  if (!challenge || method !== "S256") throw new Error("pkce_s256_required");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(challenge) || method !== "S256") throw new Error("pkce_s256_required");
   if (!requestedScope.split(/\s+/).includes(OAUTH_SCOPE)) throw new Error("invalid_scope");
   if (resource !== mcpResource(origin)) throw new Error("invalid_target");
 
   const client = await getAuthState(env).getClient(clientId);
-  if (!client || !client.redirect_uris.includes(redirectUri)) throw new Error("invalid_client_or_redirect_uri");
+  if (!client) throw new Error("invalid_client");
+  if (!client.redirect_uris.includes(redirectUri)) throw new Error("invalid_redirect_uri");
 
   return {
     client_id: clientId,
@@ -462,6 +463,21 @@ async function validateAuthorizeParams(env: Env, params: URLSearchParams, origin
     resource,
     state,
   };
+}
+
+function invalidAuthorizationResponse(error: unknown): Response {
+  const known = ["invalid_request", "pkce_s256_required", "invalid_scope", "invalid_target", "invalid_client", "invalid_redirect_uri"];
+  const message = errorText(error);
+  const code = known.includes(message) ? message : "invalid_request";
+  const detail = code === "invalid_client"
+    ? " The client registration is missing. Register a new OAuth client in the connecting app, then reconnect."
+    : code === "invalid_redirect_uri"
+      ? " The callback does not match the registered URI. Re-register using the correct callback."
+      : "";
+  return new Response(`Invalid authorization request: ${code}.${detail}`, {
+    status: 400,
+    headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Type": "text/plain; charset=utf-8" },
+  });
 }
 
 function renderOwnerLogin(params: Record<string, string>, errorMessage = ""): Response {
@@ -541,7 +557,7 @@ async function handleOAuthAuthorize(request: Request, env: Env, origin: string):
       const validated = await validateAuthorizeParams(env, url.searchParams, origin);
       return renderOwnerLogin(validated);
     } catch (error) {
-      return new Response(`Invalid authorization request: ${errorText(error)}`, { status: 400 });
+      return invalidAuthorizationResponse(error);
     }
   }
 
@@ -564,13 +580,18 @@ async function handleOAuthAuthorize(request: Request, env: Env, origin: string):
   try {
     validated = await validateAuthorizeParams(env, params, origin);
   } catch (error) {
-    return new Response(`Invalid authorization request: ${errorText(error)}`, { status: 400 });
+    return invalidAuthorizationResponse(error);
   }
 
   const supplied = String(form.get("owner_secret") ?? "");
   const ok = await constantTimeSecretEqual(supplied, env.OWNER_AUTH_SECRET);
   if (!ok) return renderOwnerLogin(validated, "認証に失敗しました。" );
 
+  const currentClient = await getAuthState(env).getClient(validated.client_id);
+  if (!currentClient) return invalidAuthorizationResponse(new Error("invalid_client"));
+  if (!currentClient.redirect_uris.includes(validated.redirect_uri)) {
+    return invalidAuthorizationResponse(new Error("invalid_redirect_uri"));
+  }
   const code = await getAuthState(env).createAuthorizationCode({
     client_id: validated.client_id,
     redirect_uri: validated.redirect_uri,
